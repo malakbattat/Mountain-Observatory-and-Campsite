@@ -29,6 +29,43 @@
       border-radius: 4px;
       box-shadow: 0 0 8px rgba(0, 0, 0, 0.2);
     }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      margin-top: 16px;
+      font-family: monospace;
+      color: #213f2f;
+    }
+
+    .controls button {
+      font-family: monospace;
+      font-size: 1em;
+      min-width: 100px;
+      padding: 8px 16px;
+      border: 2px solid #213f2f;
+      border-radius: 6px;
+      background: white;
+      color: #213f2f;
+      cursor: pointer;
+    }
+
+    .controls input {
+      accent-color: #213f2f;
+    }
+
+    .controls button:hover {
+      background: #213f2f;
+      color: white;
+    }
+
+    .hint {
+      text-align: center;
+      font-family: monospace;
+      color: #6b7a72;
+    }
   </style>
 </head>
 
@@ -36,12 +73,21 @@
   <h2>Mountain Observatory &amp; Campsite </h2>
   <canvas id="gl" width="1000" height="600"></canvas>
 
-  <!-- main.js must load last -->
+  <div class="controls">
+    <button id="playBtn">Pause</button>
+    <button id="reverseBtn">Reverse</button>
+    <label>Speed <input id="speedSlider" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+    <span id="speedValue">1.00x</span>
+  </div>
+  <p class="hint">Space: play / pause &middot; &uarr; / &darr;: speed &middot; R: reverse</p>
+  <p class="hint">A / D: turn the dome &middot; W / S: tilt the telescope &middot; mouse wheel: zoom</p>
+
   <script src="libs/gl-matrix.js"></script>
   <script src="js/shapes.js"></script>
   <script src="js/environment.js"></script>
   <script src="js/observatory.js"></script>
   <script src="js/campsite.js"></script>
+  <script src="js/controls.js"></script>
   <script src="main.js"></script>
 </body>
 

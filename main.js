@@ -1,13 +1,11 @@
 "use strict";
 
-
 const canvas = document.getElementById("gl");
 const gl = canvas.getContext("webgl");
 if (!gl) {
   alert("WebGL not supported on this browser.");
   throw new Error("WebGL not supported");
 }
-
 
 async function loadText(url) {
   const res = await fetch(url);
@@ -42,12 +40,11 @@ function createProgram(gl, vsSrc, fsSrc) {
   return prog;
 }
 
-// ---------- Matrix Stack ----------
+// Matrix Stack
 const matrixStack = [];
 function pushMatrix(matrix) { matrixStack.push(mat4.clone(matrix)); }  // clone: matrices are passed by reference
 function popMatrix() { return matrixStack.pop(); }
 
-// Everything on the mountain stands on top of the grass
 const MOUNTAIN_TOP = MOUNTAIN_HEIGHT + GRASS_THICKNESS;
 
 const shapes = {};
@@ -87,7 +84,7 @@ function setCamera() {
 
   // View matrix = inverse of the camera's own matrix
   const cameraMatrix = mat4.create();
-  mat4.translate(cameraMatrix, cameraMatrix, [0, 10, 17]);
+  mat4.translate(cameraMatrix, cameraMatrix, [0, 10 * animation.zoom, 17 * animation.zoom]);
   mat4.rotateX(cameraMatrix, cameraMatrix, -15 * Math.PI / 180);
   const viewMatrix = mat4.create();
   mat4.invert(viewMatrix, cameraMatrix);
@@ -96,21 +93,49 @@ function setCamera() {
   gl.uniformMatrix4fv(uView, false, viewMatrix);
 }
 
+// Sky color follows the Sun: day when it is high, night when it is below the horizon
+const DAY_SKY   = [0.60, 0.80, 0.95];
+const NIGHT_SKY = [0.05, 0.07, 0.15];
+
 function drawScene() {
   gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-  gl.clearColor(0.60, 0.80, 0.95, 1.0);
+  const sunHeight = Math.sin(sunAngle);
+  const day = Math.min(1, Math.max(0, (sunHeight + 0.15) / 0.45));
+  gl.clearColor(NIGHT_SKY[0] + (DAY_SKY[0] - NIGHT_SKY[0]) * day,
+                NIGHT_SKY[1] + (DAY_SKY[1] - NIGHT_SKY[1]) * day,
+                NIGHT_SKY[2] + (DAY_SKY[2] - NIGHT_SKY[2]) * day, 1.0);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-  // ROOT: Mountain (its local matrix is the identity, so it is also its world matrix)
+  // ROOT: Mountain (identity matrix)
   let modelMatrix = mat4.create();
   drawMountain(modelMatrix);
 
-  // Children of the Mountain: push saves the Mountain matrix, pop restores it for the next child
+  // Children of the Mountain: push saves its matrix, pop restores it
   pushMatrix(modelMatrix);  drawGrassTop(modelMatrix);     modelMatrix = popMatrix();
   pushMatrix(modelMatrix);  drawObservatory(modelMatrix);  modelMatrix = popMatrix();
   pushMatrix(modelMatrix);  drawTent(modelMatrix);         modelMatrix = popMatrix();
   pushMatrix(modelMatrix);  drawFirePit(modelMatrix);      modelMatrix = popMatrix();
   pushMatrix(modelMatrix);  drawSky(modelMatrix);          modelMatrix = popMatrix();
+}
+
+// Animation loop
+let previousTime = 0;
+
+function update(delta) {
+  updateSky(delta);
+  updateObservatory(delta);
+  updateCampsite(delta);
+}
+
+function render(time) {
+  let delta = time - previousTime;   // time since the last frame (ms)
+  previousTime = time;
+  if (delta > 100) delta = 100;      // avoid a big jump after the tab was hidden
+
+  update(delta);
+  setCamera();
+  drawScene();
+  requestAnimationFrame(render);
 }
 
 async function main() {
@@ -134,8 +159,7 @@ async function main() {
   shapes.mountain = uploadShape(buildCylinder(12, MOUNTAIN_TOP_SIZE));
 
   gl.enable(gl.DEPTH_TEST);
-  setCamera();
-  drawScene();  
+  requestAnimationFrame(render);
 }
 
 main().catch(err => console.error(err));
