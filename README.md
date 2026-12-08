@@ -2,6 +2,7 @@
 
 A 3D scene built with **WebGL + gl-matrix only** (no Three.js).
 A flat-topped mountain carries an observatory and a campsite on its grassy top, with the Sun and Moon in the sky.
+It is animated: the Sun and Moon cross the sky as day turns to night, the observatory's dome turns, its telescope tilts and the campfire flickers.
 
 **Course:** Computer Graphics — Dr. Eman Naser Karajah
 
@@ -27,20 +28,21 @@ source code/
 ├── main.js
 ├── shaders/   vertex.glsl, fragment.glsl
 ├── libs/      gl-matrix.js
-├── js/        shapes.js, environment.js, observatory.js, campsite.js
+├── js/        shapes.js, environment.js, observatory.js, campsite.js, controls.js
 └── assets/    planetarium.png
 ```
 
 | File | Content |
 |---|---|
-| `index.html` | Canvas + script loading order |
-| `main.js` | WebGL setup, camera (View + Projection), matrix stack, `drawPart()`, `drawScene()` |
+| `index.html` | Canvas, controls + script loading order |
+| `main.js` | WebGL setup, camera (View + Projection), matrix stack, `drawPart()`, `drawScene()`, animation loop |
 | `shaders/vertex.glsl`, `shaders/fragment.glsl` | Shaders |
 | `libs/gl-matrix.js` | Matrix library (v2.8.1) |
 | `js/shapes.js` | The basic shapes: cylinder, cone, prism |
 | `js/environment.js` | Mountain (root), Grass Top, Sun → Moon |
 | `js/observatory.js` | Tower → Dome → Telescope |
 | `js/campsite.js` | Tent, Fire Pit → Flame |
+| `js/controls.js` | Buttons, slider, keyboard and mouse wheel |
 | `assets/planetarium.png` | Page icon |
 
 ---
@@ -91,7 +93,7 @@ Mountain (ROOT)               level 1
 | Matrix stack with arrays + `mat4.clone` | `pushMatrix` / `popMatrix` in `main.js` |
 | Model, View, Projection matrices | `shaders/vertex.glsl` + `setCamera()` in `main.js` |
 | `gl.TRIANGLES` + a color per part | `drawPart()` in `main.js` |
-| No animation | the scene is drawn once |
+| No animation | Part 1 drew the scene once (animation came in Part 2) |
 
 ## Transformations of each part
 
@@ -112,6 +114,8 @@ Each part's final matrix is **Parent × (its own T × R) × S**.
 | Flame | Fire Pit | T(0, 0.25, 0) · Ry(20°) | (0.6, 0.9, 0.6) | cone |
 | Sun | Mountain | T(0, 5.1, -6) · Rz(35°) · T(7, 0, 0) | (1.4, 0.2, 1.4) disc | cylinder |
 | Moon | Sun | T(-7, 0, 0) · Rz(90°) · T(7, 0, 0) | (1, 0.2, 1) disc | cylinder |
+
+The rotation angles above are the Part 1 values; Part 2 animates them.
 
 ## Explanation
 
@@ -146,42 +150,69 @@ Each face has a fixed brightness (`a_shade`) so the 3D form shows without lighti
 
 # Part 2 — Hierarchical Model Animation
 
-> **Status:** not started. To be done after the Animation unit (Unit 4) is covered in class.
+![Animation demo](animation-demo.gif)
 
-## Plan
-
-| Part | Motion | Value to animate | File |
-|---|---|---|---|
-| Sun → Moon | Orbit across the sky; the Moon follows the Sun | `SUN_ANGLE` | `js/environment.js` |
-| Dome | Rotates around Y | `DOME_ANGLE` | `js/observatory.js` |
-| Telescope | Tilts up and down (child of the moving Dome) | `TELESCOPE_TILT` | `js/observatory.js` |
-| Flame | (optional) grows and shrinks | flame scale | `js/campsite.js` |
-
-The Telescope tilting on the turning Dome covers **"an animated child of an animated parent"**. The Moon also moves with the Sun, showing that children follow their parent.
+The same 10-part hierarchy from Part 1, now animated. The GIF shows one full day and night, sped up.
 
 ## Requirement checklist
 
 | Requirement | Where |
 |---|---|
-| Animate at least 2 connected parts | _TODO_ |
-| One animated part is a child of another animated part | _TODO_ |
-| `requestAnimationFrame()` loop | _TODO_ |
-| Time-based motion (not frame-based) | _TODO_ |
-| User control (Play/Pause, Speed or Reverse) | _TODO_ |
+| Animate at least 2 connected parts | Dome, Telescope, Sun (+ Moon), Flame |
+| One animated part is a child of another animated part | the Telescope tilts while its parent, the Dome, turns |
+| Hierarchy from Part 1 kept | same tree, same `pushMatrix` / `popMatrix`, same `world = parent × local` |
+| Local matrices updated every frame | each part rebuilds its local matrix from its current angle in `drawScene()` |
+| `requestAnimationFrame()` loop | `render(time)` in `main.js` |
+| Time-based motion (not frame-based) | `delta = time − previousTime`; every motion is multiplied by `delta` |
+| User control (Play/Pause, Speed or Reverse) | all three: buttons, a slider and keys (`js/controls.js`) |
 
 ## Animated components and transformations
 
-_TODO_
+| Part | Motion | Local matrix, rebuilt every frame | How the value changes |
+|---|---|---|---|
+| Dome | turns around Y | T(0, 2.4, 0) · Ry(`domeAngle`) | velocity + acceleration + friction (`velocity *= 0.98`) |
+| Telescope | tilts up and down | T(0, 0.5, 0) · Rz(−`telescopeTilt`) | `± speed × delta`, kept between 20° and 65° |
+| Sun | orbits the sky | T(0, 5.1, −6) · Rz(`sunAngle`) · T(7, 0, 0) | `+= speed × delta`, one day and night every 30 s |
+| Moon | follows the Sun | T(−7, 0, 0) · Rz(180°) · T(7, 0, 0) | nothing: it moves because its parent moves |
+| Flame | flickers | size (0.6, 0.9 × `flameScale`, 0.6) | grows and shrinks over time |
+
+The sky color follows the Sun's height: day when it is high, night when it is below the horizon. The Moon is now opposite the Sun (180°, it was 90° in Part 1), so it rises when the Sun sets.
+
+## The animation loop
+
+```
+render(time) → delta = time − previous → update(delta) → setCamera() + drawScene() → requestAnimationFrame(render)
+```
+
+- `update(delta)` only changes the animation values: `updateSky`, `updateObservatory`, `updateCampsite`.
+- `drawScene()` only draws: it builds each local matrix from the current values and multiplies it onto its parent's matrix.
+- `delta` is capped at 100 ms so the scene doesn't jump after the browser tab was hidden.
 
 ## How the parent–child relationships are kept
 
-_TODO_
+The tree, the matrix stack and the order of drawing are exactly the same as in Part 1. Only the angles inside the local matrices change. Because a child's world matrix is always **parent × local**, any motion of a parent reaches its children automatically:
+
+- The Dome turns, so the Telescope turns with it, and it adds its own tilt on top.
+- The Sun moves, so the Moon moves, even though the Moon's own local matrix never changes.
+
+## Controls
+
+| Control | Effect |
+|---|---|
+| **Pause / Play** button · `Space` | stop or start the animation |
+| **Reverse** button · `R` | run the animation backwards |
+| **Speed** slider · `↑` / `↓` | 0.25× to 3× |
+| `A` / `D` | turn the Dome by 5° (the Telescope turns with it) |
+| `W` / `S` | tilt the Telescope by 5° (within 20°–65°) |
+| Mouse wheel | zoom the camera in and out |
+
+Each event only changes a value (the state); the render loop reads it on the next frame and draws.
 
 ## Part 2 submission
 
-- [ ] Final source code
-- [ ] Video or GIF of the animation
-- [ ] Short explanation
+- [x] Final source code (`source code/`)
+- [x] Video or GIF of the animation (`animation-demo.gif`)
+- [x] Short explanation (above, and the full presentation: [`Mountain Observatory & Campsite — Hierarchical WebGL Model.pdf`](<Mountain Observatory & Campsite — Hierarchical WebGL Model.pdf>))
 
 ## Credits
 
