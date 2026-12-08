@@ -9,6 +9,16 @@ const FLAME_COLOR = [1.00, 0.60, 0.10];
 
 const FIRE_PIT_HEIGHT = 0.25;
 
+// Flame: its height grows and shrinks over time (flicker)
+let flameTime  = 0;
+let flameScale = 1;
+
+function updateCampsite(delta) {
+  if (!animation.playing) return;
+  flameTime  += delta * animation.speed;
+  flameScale  = 1 + 0.15 * Math.sin(flameTime * 0.01) + 0.05 * Math.sin(flameTime * 0.027);
+}
+
 // Tent (child of Mountain)
 function drawTent(modelMatrix) {
   const tentLocal = mat4.create();
@@ -31,7 +41,7 @@ function drawFirePit(modelMatrix) {
     mat4.translate(flameLocal, flameLocal, [0, FIRE_PIT_HEIGHT, 0]);
     mat4.rotateY(flameLocal, flameLocal, 20 * Math.PI / 180);
     mat4.multiply(modelMatrix, modelMatrix, flameLocal);
-    drawPart(shapes.cone, modelMatrix, [0.6, 0.9, 0.6], FLAME_COLOR);
+    drawPart(shapes.cone, modelMatrix, [0.6, 0.9 * flameScale, 0.6], FLAME_COLOR);
 
   modelMatrix = popMatrix();   // back to Fire Pit
 }
